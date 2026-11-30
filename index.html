@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Alliance Tracker</title>
+<style>
+:root{--bg:#f4f1ec;--card:#fff;--tx:#1d1d1f;--mu:#6b6b70;--ac:#b5651d;--ok:#2e7d32;--bad:#c62828;--wn:#e08a00;--bd:#ddd5c8;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#161412;--card:#221f1c;--tx:#f1ece4;--mu:#a09a90;--ac:#e0944a;--ok:#66bb6a;--bad:#ef5350;--wn:#ffb74d;--bd:#3a352f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--bd);padding:8px 12px}
+h1{font-size:18px;margin:0 0 6px}nav{display:flex;gap:6px}
+nav button{flex:1;padding:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;font-size:15px}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{padding:12px;max-width:760px;margin:auto}section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:10px}
+button.p{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:15px}
+button.g{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:8px 12px;font-size:14px}
+input,select{font-size:16px;padding:7px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx);max-width:100%}
+.mu{color:var(--mu);font-size:13px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+progress{width:100%}.flag{color:var(--wn);font-size:13px}.neg{color:var(--bad)}.pos{color:var(--ok)}
+.pl{display:flex;gap:10px;align-items:flex-start}.pl img{width:110px;border-radius:4px;background:#000}
+.pl input.n{width:100%;font-weight:600}.pl label{font-size:12px;color:var(--mu);display:block}
+.pl input.v{width:128px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+th{cursor:pointer;color:var(--mu);font-weight:600}tr.d{cursor:pointer}
+.det{background:var(--bg);font-size:13px}
+.ask{background:var(--bg);border:1px dashed var(--wn);border-radius:8px;padding:8px;margin-top:6px;font-size:14px}
+.ask select{width:100%;margin-top:6px}.ch{margin:8px 0}.tag{font-size:12px;color:var(--wn);margin-left:8px}.pc{cursor:pointer}
+</style></head><body>
+<header><h1>Alliance Tracker</h1>
+<nav><button data-t="import" class="on">Import</button><button data-t="compare">Compare</button><button data-t="players">Players</button><button data-t="data">Data</button></nav></header>
+<main>
+
+<section id="import" class="on">
+ <div class="card">
+  <b>1. Pick your screen recording</b>
+  <p class="mu">Record with the built-in iPhone recorder. Pause 1–2 seconds on each player’s Details screen.</p>
+  <div class="row"><input type="file" id="vid" accept="video/*"></div>
+  <div class="row"><label>Snapshot date <input type="date" id="date"></label></div>
+  <div class="row"><button class="p" id="go">Process video</button></div>
+  <progress id="prog" value="0" max="1" hidden></progress>
+  <div class="mu" id="stat"></div>
+ </div>
+ <div id="review" hidden>
+  <div class="card"><b>2. Review</b> <span class="mu" id="sum"></span>
+   <p class="mu">Flagged players are listed first. Fix anything wrong, remove duplicates, then save.</p>
+   <div class="row"><button class="p" id="save">Save snapshot</button></div></div>
+  <div id="plist"></div>
+ </div>
+</section>
+
+<section id="compare">
+ <div class="card"><div class="row">
+  <label>From <select id="sa"></select></label><label>To <select id="sb"></select></label></div>
+  <div class="mu" id="cmsg"></div></div>
+ <div class="card tw" id="ctab" hidden></div>
+ <div class="card" id="cextra" hidden></div>
+ <div class="card" id="cteam" hidden></div>
+</section>
+
+<section id="players">
+ <div class="card"><div class="row"><input id="psearch" placeholder="Search players" style="flex:1"><span class="mu" id="pcount"></span></div>
+ <div class="mu">Tap a player for their charts, rename or remove.</div></div>
+ <div id="pl2"></div>
+</section>
+
+<section id="data">
+ <div class="card"><b>Saved snapshots</b><div id="snaps" class="mu"></div></div>
+ <div class="card"><b>Backup</b>
+  <p class="mu">Browser storage can be cleared by the phone. Export after each import and keep the file somewhere safe.</p>
+  <div class="row"><button class="g" id="exp">Export backup (JSON)</button>
+  <input type="file" id="imp" accept=".json"></div></div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US'):'–';
+const sgn=n=>(n>0?'+':'')+fmt(n);
+const CATS=['Structure','Tech','Troop','Hero','Mod Vehicle'];
+
+/* ---------- storage (IndexedDB) ---------- */
+let _db;
+function db(){return _db||(_db=new Promise((res,rej)=>{const r=indexedDB.open('alliance',1);
+ r.onupgradeneeded=()=>r.result.createObjectStore('snaps',{keyPath:'date'});
+ r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}));}
+async function tx(mode,fn){const d=await db();return new Promise((res,rej)=>{const t=d.transaction('snaps',mode);const o=fn(t.objectStore('snaps'));
+ t.oncomplete=()=>res(o&&o.result);t.onerror=()=>rej(t.error);});}
+const allSnaps=async()=>((await tx('readonly',s=>s.getAll()))||[]).sort((a,b)=>a.date<b.date?-1:1);
+const putSnap=x=>tx('readwrite',s=>s.put(x));
+const delSnap=d=>tx('readwrite',s=>s.delete(d));
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));
+ if(b.dataset.t==='compare')initCompare();if(b.dataset.t==='players')renderPlayers();if(b.dataset.t==='data')renderData();});
+$('#date').value=new Date().toISOString().slice(0,10);
+
+/* ---------- OCR ---------- */
+// regions measured on a 1179x2556 screenshot; scaled to the video size
+const REF_W=1179,REF_H=2556;
+const BOX={name:[300,695,700,765],power:[375,780,640,830],kills:[720,780,935,830],
+ cats:[[1010,1070],[1125,1180],[1235,1295],[1350,1405],[1465,1520]],catX:[780,1040]};
+let sched,wName;
+async function initOCR(){
+ if(sched)return;
+ sched=Tesseract.createScheduler();
+ for(let i=0;i<2;i++){const w=await Tesseract.createWorker('eng');
+  await w.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789,'});sched.addWorker(w);}
+ wName=await Tesseract.createWorker('eng');await wName.setParameters({tessedit_pageseg_mode:'7'});
+}
+function crop(src,[x1,y1,x2,y2],thr,scale=3){
+ const sx=src.width/REF_W,sy=src.height/REF_H,w=Math.round((x2-x1)*sx),h=Math.round((y2-y1)*sy);
+ const c=document.createElement('canvas');c.width=w*scale;c.height=h*scale;
+ const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';
+ g.drawImage(src,x1*sx,y1*sy,w,h,0,0,c.width,c.height);
+ if(thr){const d=g.getImageData(0,0,c.width,c.height),p=d.data;
+  for(let i=0;i<p.length;i+=4){const v=(.299*p[i]+.587*p[i+1]+.114*p[i+2])>thr?255:0;p[i]=p[i+1]=p[i+2]=v;}
+  g.putImageData(d,0,0);}
+ return c;}
+// cheap test: the gold name banner is only on the Details screen
+function isDetails(cv){
+ const g=cv.getContext('2d'),sx=cv.width/REF_W,sy=cv.height/REF_H;
+ const d=g.getImageData(Math.round(980*sx),Math.round(705*sy),Math.round(40*sx),Math.round(40*sy)).data;
+ let r=0,gr=0,b=0,n=d.length/4;for(let i=0;i<d.length;i+=4){r+=d[i];gr+=d[i+1];b+=d[i+2];}
+ r/=n;gr/=n;b/=n;return r>140&&gr>90&&gr<190&&b<125&&r-b>60;}
+function fingerprint(cv){
+ const s=document.createElement('canvas');s.width=24;s.height=6;const g=s.getContext('2d',{willReadFrequently:true});
+ const sx=cv.width/REF_W,sy=cv.height/REF_H;g.drawImage(cv,100*sx,675*sy,980*sx,180*sy,0,0,24,6);
+ const d=g.getImageData(0,0,24,6).data,o=[];for(let i=0;i<d.length;i+=4)o.push(d[i]*.3+d[i+1]*.59+d[i+2]*.11);return o;}
+const fpDiff=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/a.length;
+const toNum=t=>{const s=t.replace(/\D/g,'');return s?parseInt(s,10):NaN;};
+async function readNums(cv){
+ const jobs=[crop(cv,BOX.power,200),crop(cv,BOX.kills,200),...BOX.cats.map(([a,b])=>crop(cv,[BOX.catX[0],a,BOX.catX[1],b],0))];
+ const res=await Promise.all(jobs.map(c=>sched.addJob('recognize',c)));
+ const [power,kills,...cats]=res.map(r=>toNum(r.data.text));
+ const ok=[power,kills,...cats].every(Number.isFinite)&&cats.reduce((a,b)=>a+b,0)===power; // checksum
+ return {power,kills,cats,ok};}
+const same=(a,b)=>a.power===b.power&&a.kills===b.kills;
+
+const seek=(v,t)=>new Promise(r=>{const f=()=>{v.removeEventListener('seeked',f);r();};v.addEventListener('seeked',f);v.currentTime=t;});
+
+async function processVideo(file,onProg){
+ await initOCR();
+ const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+ const url=URL.createObjectURL(file);v.src=url;
+ await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('Cannot read this video'));});
+ const cv=document.createElement('canvas');cv.width=v.videoWidth;cv.height=v.videoHeight;
+ const g=cv.getContext('2d',{willReadFrequently:true});
+ const runs=[];let cur=null;const STEP=.5;
+ for(let t=0;t<v.duration;t+=STEP){
+  onProg(t/v.duration,`Scanning ${Math.round(t)}s of ${Math.round(v.duration)}s · ${runs.length} players found`);
+  await seek(v,t);g.drawImage(v,0,0);
+  if(!isDetails(cv)){cur=null;continue;}
+  const fp=fingerprint(cv);
+  if(cur&&fpDiff(fp,cur.fp)<14){if(cur.done)continue;}
+  else{cur={fp,reads:[],done:false,rec:null,name:null,img:null,last:null};runs.push(cur);}
+  const r=await readNums(cv);cur.last=r;
+  if(r.ok){
+   if(!cur.name){cur.name=(await wName.recognize(crop(cv,BOX.name,200))).data.text.trim().replace(/\s+/g,' ');
+    cur.img=crop(cv,BOX.name,0,1).toDataURL('image/jpeg',.7);}
+   if(cur.reads.some(x=>same(x,r))){cur.rec=r;cur.done=true;}else cur.reads.push(r);}
+ }
+ URL.revokeObjectURL(url);
+ return runs.map(c=>{
+  const r=c.rec||c.reads[0]||c.last||{};let flag=null;
+  if(!c.rec&&c.reads.length)flag='Seen only once, please check kills';
+  if(!c.rec&&!c.reads.length)flag='Unreadable, please enter values or remove';
+  return {name:c.name||'',img:c.img,power:r.power,kills:r.kills,cats:r.cats||[],flag};});
+}
+
+/* ---------- name matching ---------- */
+const norm=s=>{const n=s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');return n||s.trim().toLowerCase();};
+function lev(a,b){const m=a.length,n=b.length;if(!m||!n)return Math.max(m,n);
+ let p=Array.from({length:n+1},(_,i)=>i);
+ for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c;}
+ return p[n];}
+const sim=(a,b)=>{a=norm(a);b=norm(b);const L=Math.max(a.length,b.length);return L?1-lev(a,b)/L:0;};
+
+let prevLeft=[];
+function matchAgainst(players,prev){
+ players.forEach(p=>{p.flags=p.flag?[p.flag]:[];delete p.flag;});
+ prevLeft=[];
+ if(prev){
+  const taken=new Set(),m=new Map();
+  players.forEach(p=>{const q=prev.players.find(q=>!taken.has(q)&&norm(q.name)===norm(p.name));if(q&&p.name){taken.add(q);m.set(p,[q,1]);}});
+  players.forEach(p=>{if(m.has(p))return;let best=null,bs=0;
+   prev.players.forEach(q=>{if(taken.has(q))return;const s=sim(p.name,q.name);if(s>bs){bs=s;best=q;}});
+   if(best&&bs>=.6){taken.add(best);m.set(p,[best,bs]);}});
+  players.forEach(p=>{const mm=m.get(p);if(!mm){p.need=true;return;}const [q,s]=mm;
+   if(s<1){p.flags.push(`Name “${p.name}” matched to “${q.name}”`);p.name=q.name;}
+   if(Number.isFinite(p.kills)&&p.kills<q.kills)p.flags.push('Kills went down since last snapshot');
+   if(Number.isFinite(p.power)&&q.power>0&&p.power<q.power*.8)p.flags.push('Power dropped more than 20%');
+   if(q.kills>0&&p.kills>q.kills*2)p.flags.push('Kills more than doubled');});
+  prevLeft=prev.players.filter(q=>!taken.has(q));
+ }
+ const seen={};players.forEach(p=>{const k=norm(p.name);if(k)(seen[k]=seen[k]||[]).push(p);});
+ Object.values(seen).forEach(a=>{if(a.length>1)a.forEach(p=>p.flags.push('Duplicate name'));});
+ return players;}
+
+/* ---------- import UI ---------- */
+let pending=[];
+$('#go').onclick=async()=>{
+ const f=$('#vid').files[0];if(!f){alert('Pick a video first');return;}
+ const date=$('#date').value;if(!date){alert('Pick a date');return;}
+ $('#go').disabled=true;$('#prog').hidden=false;$('#review').hidden=true;
+ try{
+  let players=await processVideo(f,(p,m)=>{$('#prog').value=p;$('#stat').textContent=m;});
+  const snaps=await allSnaps();const prev=[...snaps].reverse().find(s=>s.date<date);
+  pending=matchAgainst(players,prev);
+  $('#stat').textContent=`Done: ${pending.length} players read.`+(prev?` Compared with ${prev.date}.`:' First snapshot, so nothing to compare yet.');
+  pending.sort((a,b)=>(b.flags.length+(b.need?2:0))-(a.flags.length+(a.need?2:0)));renderReview();
+ }catch(e){$('#stat').textContent='Error: '+e.message;}
+ $('#go').disabled=false;$('#prog').hidden=true;
+};
+function candidates(p){
+ const used=new Set(pending.filter(x=>x!==p&&x.res&&x.res.from).map(x=>x.res.from));
+ return prevLeft.filter(q=>!used.has(q.name)).sort((a,b)=>sim(p.name,b.name)-sim(p.name,a.name)||Math.abs(a.power-p.power)-Math.abs(b.power-p.power));}
+function askHTML(p,i){
+ if(!p.need)return '';
+ if(p.res){const t=p.res==='new'?'New player':`Existing player “${esc(p.res.from)}” (${p.res.mode==='changed'?'changed their name':'name was misread'})`;
+  return `<div class="ask"><span class="pos">✓ ${t}</span> <button class="g" data-undo="${i}">Change</button></div>`;}
+ let h=`<div class="ask"><b>“${esc(p.name||'?')}” is not in the last snapshot. Is this…</b><div class="row"><button class="g" data-new="${i}">A new player</button><button class="g" data-ex="${i}">An existing player</button></div>`;
+ if(p.ex){const c=candidates(p);
+  h+=c.length?`<select data-pick="${i}"><option value="">Which player?</option>${c.map(q=>`<option value="${esc(q.name)}"${p.pick===q.name?' selected':''}>${esc(q.name)} · ${fmt(q.power)} power</option>`).join('')}</select>`:'<div class="mu">Everyone from last time is already matched.</div>';
+  if(p.pick)h+=`<div class="row"><button class="g" data-mode="changed" data-i="${i}">They changed their name</button><button class="g" data-mode="misread" data-i="${i}">I misread, use old name</button></div>`;}
+ return h+'</div>';}
+function renderReview(){
+ const un=pending.filter(p=>p.need&&!p.res).length,fl=pending.filter(p=>p.flags.length).length;
+ $('#sum').textContent=`${pending.length} players · ${un} to identify · ${fl} flagged`;
+ $('#review').hidden=false;
+ $('#plist').innerHTML=pending.map((p,i)=>`<div class="card pl">
+  ${p.img?`<img src="${p.img}" alt="name">`:''}
+  <div style="flex:1;min-width:0"><label>Name</label><input class="n" data-i="${i}" data-f="name" value="${esc(p.name)}">
+  <div class="row"><div><label>Power</label><input class="v" inputmode="numeric" data-i="${i}" data-f="power" value="${Number.isFinite(p.power)?p.power:''}"></div>
+  <div><label>Kills</label><input class="v" inputmode="numeric" data-i="${i}" data-f="kills" value="${Number.isFinite(p.kills)?p.kills:''}"></div></div>
+  ${p.flags.map(f=>`<div class="flag">⚠ ${esc(f)}</div>`).join('')}
+  ${askHTML(p,i)}
+  <div class="row"><button class="g" data-del="${i}">Remove</button></div></div></div>`).join('');
+}
+$('#plist').addEventListener('change',e=>{const t=e.target,d=t.dataset;
+ if(d.pick!=null){pending[d.pick].pick=t.value;renderReview();return;}
+ if(d.i==null||!d.f)return;const p=pending[d.i];p[d.f]=d.f==='name'?t.value.trim():toNum(t.value);});
+$('#plist').addEventListener('click',e=>{const bt=e.target.closest('button');if(!bt)return;const d=bt.dataset;
+ if(d.del!=null)pending.splice(d.del,1);
+ else if(d.new!=null)pending[d.new].res='new';
+ else if(d.ex!=null)pending[d.ex].ex=true;
+ else if(d.undo!=null){const p=pending[d.undo];if(p.orig!=null){p.name=p.orig;p.orig=null;}p.res=null;p.ex=false;p.pick='';}
+ else if(d.mode){const p=pending[d.i];p.res={from:p.pick,mode:d.mode};if(d.mode==='misread'){p.orig=p.name;p.name=p.pick;}}
+ else return;
+ renderReview();});
+$('#save').onclick=async()=>{
+ const date=$('#date').value;
+ if(pending.some(p=>p.need&&!p.res)){alert('For each name marked “not in the last snapshot”, choose new player or existing player.');return;}
+ const bad=pending.filter(p=>!p.name||!Number.isFinite(p.power)||!Number.isFinite(p.kills));
+ if(bad.length){alert(`${bad.length} player(s) need a name, power and kills (or remove them).`);return;}
+ const all=await allSnaps();
+ if(all.some(s=>s.date===date)&&!confirm(`A snapshot for ${date} already exists. Replace it?`))return;
+ // players who changed their name: carry their history over to the new name
+ const ren=pending.filter(p=>p.res&&p.res.mode==='changed');
+ for(const s of all){if(s.date===date)continue;let c=false;
+  s.players.forEach(q=>{const r=ren.find(p=>norm(p.res.from)===norm(q.name));if(r){q.name=r.name;c=true;}});if(c)await putSnap(s);}
+ await putSnap({date,players:pending.map(({name,img,power,kills,cats})=>({name,img,power,kills,cats}))});
+ resetSel=true;
+ $('#review').hidden=true;$('#stat').textContent=`Saved ${pending.length} players for ${date}. Tip: export a backup in the Data tab.`;pending=[];
+};
+
+/* ---------- compare ---------- */
+let sortK='dp',sortD=-1,cmp=[],resetSel=true,SN=[];
+async function initCompare(){
+ const s=await allSnaps();
+ if(s.length<2){$('#cmsg').textContent=s.length?'Save one more snapshot to compare.':'No snapshots yet.';$('#sa').innerHTML=$('#sb').innerHTML='';$('#ctab').hidden=$('#cextra').hidden=$('#cteam').hidden=true;return;}
+ const opts=s.map(x=>`<option>${x.date}</option>`).join('');
+ const pa=resetSel?'':$('#sa').value,pb=resetSel?'':$('#sb').value;resetSel=false;
+ $('#sa').innerHTML=opts;$('#sb').innerHTML=opts;
+ $('#sa').value=s.some(x=>x.date===pa)?pa:s[s.length-2].date;$('#sb').value=s.some(x=>x.date===pb)?pb:s[s.length-1].date;
+ renderCompare();}
+$('#sa').onchange=$('#sb').onchange=()=>renderCompare();
+async function renderCompare(){
+ const s=SN=await allSnaps(),A=s.find(x=>x.date===$('#sa').value),B=s.find(x=>x.date===$('#sb').value);
+ if(!A||!B||A===B){$('#cmsg').textContent='Choose two different dates.';$('#ctab').hidden=$('#cextra').hidden=true;return;}
+ $('#cmsg').textContent='';const ma=new Map(A.players.map(p=>[norm(p.name),p]));const used=new Set();
+ cmp=[];const added=[];
+ B.players.forEach(p=>{const q=ma.get(norm(p.name));
+  if(!q){added.push(p);return;}used.add(norm(p.name));
+  cmp.push({name:p.name,power:p.power,kills:p.kills,dp:p.power-q.power,dk:p.kills-q.kills,
+   dc:CATS.map((_,i)=>(p.cats[i]??NaN)-(q.cats[i]??NaN))});});
+ const missing=A.players.filter(p=>!used.has(norm(p.name)));
+ drawCmp();
+ $('#cteam').hidden=false;$('#cteam').innerHTML='<b>Alliance totals over time</b>'+lineChart('Total power',tSeries('power'))+lineChart('Total kills',tSeries('kills'));
+ $('#cextra').hidden=!(missing.length||added.length);
+ $('#cextra').innerHTML=(missing.length?`<b>Missing from ${B.date}</b><div class="mu">${missing.map(p=>esc(p.name)).join(', ')}</div>`:'')
+  +(added.length?`<div style="margin-top:8px"><b>New in ${B.date}</b></div><div class="mu">${added.map(p=>esc(p.name)).join(', ')}</div>`:'');}
+function drawCmp(){
+ cmp.sort((a,b)=>sortK==='name'?sortD*a.name.localeCompare(b.name):sortD*(a[sortK]-b[sortK]));
+ const col=n=>`<span class="${n<0?'neg':n>0?'pos':''}">${sgn(n)}</span>`;
+ const tot=k=>cmp.reduce((s,p)=>s+p[k],0);
+ $('#ctab').hidden=false;
+ $('#ctab').innerHTML=`<table><tr><th data-k="name">Player</th><th data-k="dp">Power Δ</th><th data-k="dk">Kills Δ</th></tr>`+
+  cmp.map((p,i)=>`<tr class="d" data-r="${i}"><td>${esc(p.name)}</td><td>${col(p.dp)}</td><td>${col(p.dk)}</td></tr>`).join('')+
+  `<tr><td><b>Total (${cmp.length})</b></td><td><b>${sgn(tot('dp'))}</b></td><td><b>${sgn(tot('dk'))}</b></td></tr></table>`;}
+$('#ctab').addEventListener('click',e=>{
+ const th=e.target.closest('th');if(th){const k=th.dataset.k;sortD=sortK===k?-sortD:(k==='name'?1:-1);sortK=k;drawCmp();return;}
+ const tr=e.target.closest('tr.d');if(!tr)return;
+ const nx=tr.nextElementSibling;if(nx&&nx.classList.contains('det')){nx.remove();return;}
+ const p=cmp[tr.dataset.r];const d=document.createElement('tr');d.className='det';
+ d.innerHTML=`<td colspan="3" style="text-align:left;white-space:normal">Now: power ${fmt(p.power)} · kills ${fmt(p.kills)}<br>`+
+  CATS.map((c,i)=>`${c}: ${sgn(p.dc[i])}`).join(' · ')+playerCharts(p.name)+`</td>`;tr.after(d);});
+
+/* ---------- charts ---------- */
+function lineChart(title,pts){
+ if(pts.length<2)return `<div class="mu ch">${title}: needs at least 2 snapshots</div>`;
+ const W=320,H=120,L=6,R=6,T=8,B=18,vs=pts.map(p=>p.v),mn=Math.min(...vs),mx=Math.max(...vs),rg=(mx-mn)||1;
+ const x=i=>L+i*(W-L-R)/(pts.length-1),y=v=>T+(H-T-B)*(1-(v-mn)/rg);
+ const d=pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.v).toFixed(1)).join(' ');
+ const f=pts[0],l=pts[pts.length-1],c=l.v-f.v;
+ return `<div class="ch"><div class="mu"><b>${title}</b>: ${fmt(f.v)} → ${fmt(l.v)} <span class="${c<0?'neg':c>0?'pos':''}">(${sgn(c)})</span></div>
+ <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${title} over time"><path d="${d}" fill="none" stroke="var(--ac)" stroke-width="2"/>
+ ${pts.map((p,i)=>`<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3" fill="var(--ac)"/>`).join('')}
+ <text x="${L}" y="${H-4}" font-size="10" fill="var(--mu)">${f.d}</text><text x="${W-R}" y="${H-4}" font-size="10" text-anchor="end" fill="var(--mu)">${l.d}</text></svg></div>`;}
+const pSeries=(n,k)=>SN.map(s=>{const q=s.players.find(p=>norm(p.name)===norm(n));return q?{d:s.date,v:q[k]}:null;}).filter(Boolean);
+const tSeries=k=>SN.map(s=>({d:s.date,v:s.players.reduce((a,p)=>a+p[k],0)}));
+const playerCharts=n=>lineChart('Power',pSeries(n,'power'))+lineChart('Kills',pSeries(n,'kills'));
+
+/* ---------- players dashboard ---------- */
+let openP=new Set();
+const nameOf=k=>(SN.flatMap(s=>s.players).find(p=>norm(p.name)===k)||{}).name;
+async function renderPlayers(){
+ SN=await allSnaps();const q=norm($('#psearch').value||'');
+ if(!SN.length){$('#pl2').innerHTML='<div class="card mu">No data yet. Import a recording first.</div>';$('#pcount').textContent='';return;}
+ const last=SN[SN.length-1],map=new Map();
+ SN.forEach(s=>s.players.forEach(p=>map.set(norm(p.name),{...p,inLast:s===last})));
+ const list=[...map.entries()].filter(([k])=>!q||k.includes(q)).sort((a,b)=>b[1].inLast-a[1].inLast||b[1].power-a[1].power);
+ $('#pcount').textContent=`${[...map.values()].filter(p=>p.inLast).length} in latest (${last.date})`;
+ $('#pl2').innerHTML=list.map(([k,p])=>`<div class="card"><div class="pc" data-k="${esc(k)}"><b>${esc(p.name)}</b>${p.inLast?'':'<span class="tag">not in latest</span>'}<div class="mu">Power ${fmt(p.power)} · Kills ${fmt(p.kills)}</div></div>
+  ${openP.has(k)?`${playerCharts(p.name)}<div class="row"><button class="g" data-ren="${esc(k)}">Rename</button><button class="g" data-rm="${esc(k)}">Remove player</button></div>`:''}</div>`).join('')||'<div class="card mu">No matches.</div>';}
+$('#psearch').oninput=()=>renderPlayers();
+$('#pl2').addEventListener('click',async e=>{
+ const h=e.target.closest('.pc'),b=e.target.closest('button');
+ if(h){const k=h.dataset.k;openP.has(k)?openP.delete(k):openP.add(k);renderPlayers();return;}
+ if(!b)return;
+ if(b.dataset.rm){const k=b.dataset.rm;
+  if(!confirm(`Remove “${nameOf(k)}” from all saved snapshots? Their history will be erased.`))return;
+  for(const s of SN){const n=s.players.filter(p=>norm(p.name)!==k);if(n.length===s.players.length)continue;n.length?await putSnap({...s,players:n}):await delSnap(s.date);}
+  openP.delete(k);resetSel=true;renderPlayers();}
+ else if(b.dataset.ren){const k=b.dataset.ren,old=nameOf(k),nn=(prompt('New name',old)||'').trim();
+  if(!nn||nn===old)return;
+  if(norm(nn)!==k&&SN.some(s=>s.players.some(p=>norm(p.name)===norm(nn)))){alert('Another player already has that name.');return;}
+  for(const s of SN){let c=false;s.players.forEach(p=>{if(norm(p.name)===k){p.name=nn;c=true;}});if(c)await putSnap(s);}
+  openP.delete(k);openP.add(norm(nn));resetSel=true;renderPlayers();}});
+
+/* ---------- data tab ---------- */
+async function renderData(){
+ const s=await allSnaps();
+ $('#snaps').innerHTML=s.length?s.map(x=>`<div class="row"><span style="flex:1">${x.date} · ${x.players.length} players</span><button class="g" data-d="${x.date}">Delete</button></div>`).join(''):'None yet.';}
+$('#snaps').addEventListener('click',async e=>{const d=e.target.dataset.d;if(d&&confirm(`Delete snapshot ${d}?`)){await delSnap(d);resetSel=true;renderData();}});
+$('#exp').onclick=async()=>{
+ const blob=new Blob([JSON.stringify({v:1,snaps:await allSnaps()})],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`alliance-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();};
+$('#imp').onchange=async e=>{
+ try{const j=JSON.parse(await e.target.files[0].text());
+  if(!Array.isArray(j.snaps))throw new Error('bad file');
+  for(const s of j.snaps)await putSnap(s);resetSel=true;alert(`Restored ${j.snaps.length} snapshot(s).`);renderData();}
+ catch(err){alert('Could not read that backup file.');}};
+</script></body></html>
